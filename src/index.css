@@ -1,0 +1,241 @@
+/* Estilos globales para accesibilidad */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background-color: #000000;
+  color: #ffffff;
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Estilos de alto contraste */
+.high-contrast {
+  background-color: #000000;
+  color: #ffffff;
+}
+
+.high-contrast input,
+.high-contrast textarea,
+.high-contrast select {
+  background-color: #333333;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+}
+
+.high-contrast button {
+  background-color: #000000;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  padding: 10px 20px;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.high-contrast button:hover,
+.high-contrast button:focus {
+  background-color: #ffffff;
+  color: #000000;
+}
+
+/* Foco visible mejorado */
+*:focus {
+  outline: 3px solid #4A90E2;
+  outline-offset: 2px;
+}
+
+/* Clase para elementos solo visibles para lectores de pantalla */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Estilo para anuncios de estado */
+.status-message {
+  background-color: #1a472a;
+  border: 1px solid #2d5a3d;
+  color: #90ee90;
+  padding: 10px;
+  margin: 10px 0;
+  border-radius: 4px;
+}
+
+.error-message {
+  background-color: #4a1a1a;
+  border: 1px solid #5a2d2d;
+  color: #ffb3b3;
+  padding: 10px;
+  margin: 10px 0;
+  border-radius: 4px;
+}
+
+/* Estilos para el editor */
+.editor-container {
+  display: flex;
+  height: 100vh;
+  background-color: #000000;
+}
+
+.sidebar {
+  width: 300px;
+  background-color: #1a1a1a;
+  border-right: 2px solid #333333;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.main-editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-header {
+  background-color: #2a2a2a;
+  padding: 10px;
+  border-bottom: 2px solid #333333;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.editor-content {
+  flex: 1;
+  position: relative;
+}
+
+/* Estilos para navegación de archivos */
+.file-tree {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.file-tree li {
+  padding: 5px 0;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.file-tree li:hover,
+.file-tree li:focus {
+  background-color: #333333;
+  outline: 2px solid #4A90E2;
+}
+
+.file-tree li.selected {
+  background-color: #4A90E2;
+  color: #000000;
+}
+
+/* Estilos para el terminal */
+.terminal {
+  background-color: #000000;
+  color: #00ff00;
+  font-family: 'Courier New', monospace;
+  padding: 10px;
+  height: 200px;
+  overflow-y: auto;
+  border-top: 2px solid #333333;
+}
+
+/* Animaciones accesibles (respeta prefers-reduced-motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .fade-in {
+    animation: fadeIn 0.3s ease-in;
+  }
+  
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+/* Estilos para pantallas grandes */
+@media (min-width: 1200px) {
+  .sidebar {
+    width: 350px;
+  }
+}
+
+/* Estilos para dispositivos móviles/tablets */
+@media (max-width: 768px) {
+  .editor-container {
+    flex-direction: column;
+  }
+  
+  .sidebar {
+    width: 100%;
+    height: 200px;
+    border-right: none;
+    border-bottom: 2px solid #333333;
+  }
+}
+
+/* Indicadores de estado de accesibilidad */
+.accessibility-indicator {
+  position: fixed;
+  top: 10px;
+  right: 10px;
+  background-color: #2a2a2a;
+  border: 2px solid #4A90E2;
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-size: 12px;
+  z-index: 1000;
+}
+
+.accessibility-indicator.speaking {
+  border-color: #90ee90;
+  background-color: #1a472a;
+}
+
+/* Estilos para modales de ayuda */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.8);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 2000;
+}
+
+.modal-content {
+  background-color: #1a1a1a;
+  border: 3px solid #4A90E2;
+  border-radius: 8px;
+  padding: 20px;
+  max-width: 80%;
+  max-height: 80%;
+  overflow-y: auto;
+}
+
+.modal-content h2 {
+  margin-top: 0;
+  color: #4A90E2;
+}
+
+.modal-content ul {
+  padding-left: 20px;
+}
+
+.modal-content li {
+  margin: 10px 0;
+  line-height: 1.5;
+}

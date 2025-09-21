@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="description" content="Editor de código accesible para personas no videntes en Chile" />
+    
+    <!-- Metadatos de accesibilidad -->
+    <meta name="accessibility-features" content="screen-reader-support, keyboard-navigation, voice-synthesis" />
+    <meta name="language" content="es-CL" />
+    
+    <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
+    <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
+    
+    <title>CodificaChile - Editor Accesible</title>
+    
+    <!-- Estilos de alto contraste por defecto -->
+    <style>
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+          'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        background-color: #000000;
+        color: #ffffff;
+        font-size: 16px;
+        line-height: 1.5;
+      }
+      
+      /* Estilos para lectores de pantalla */
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      
+      /* Foco visible mejorado */
+      *:focus {
+        outline: 3px solid #4A90E2;
+        outline-offset: 2px;
+      }
+      
+      /* Texto del anuncio de estado para lectores de pantalla */
+      #status-announcer {
+        position: absolute;
+        left: -10000px;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>
+      <div role="alert">
+        <h1>JavaScript Requerido</h1>
+        <p>
+          CodificaChile requiere JavaScript para funcionar correctamente. 
+          Por favor, habilite JavaScript en su navegador y recargue la página.
+        </p>
+      </div>
+    </noscript>
+    
+    <!-- Anunciador de estado para lectores de pantalla -->
+    <div id="status-announcer" aria-live="polite" aria-atomic="true"></div>
+    
+    <!-- Navegación rápida para lectores de pantalla -->
+    <nav aria-label="Navegación rápida" class="sr-only">
+      <ul>
+        <li><a href="#main-editor">Ir al editor principal</a></li>
+        <li><a href="#file-explorer">Ir al explorador de archivos</a></li>
+        <li><a href="#terminal">Ir al terminal</a></li>
+        <li><a href="#help">Ir a la ayuda</a></li>
+      </ul>
+    </nav>
+    
+    <div id="root" role="application" aria-label="CodificaChile Editor de Código"></div>
+    
+    <!-- Scripts de accesibilidad que se cargan antes de React -->
+    <script>
+      // Configuración global de accesibilidad
+      window.accessibilityConfig = {
+        language: 'es-CL',
+        voiceEnabled: true,
+        highContrast: true,
+        keyboardNavigation: true
+      };
+      
+      // Función para anunciar mensajes a lectores de pantalla
+      window.announceToScreenReader = function(message) {
+        const announcer = document.getElementById('status-announcer');
+        if (announcer) {
+          announcer.textContent = message;
+        }
+      };
+      
+      // Anunciar carga de la aplicación
+      window.addEventListener('load', function() {
+        setTimeout(() => {
+          window.announceToScreenReader('CodificaChile cargado. Editor de código accesible listo.');
+        }, 1000);
+      });
+    </script>
+  </body>
+</html>

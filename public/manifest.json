@@ -1,0 +1,27 @@
+{
+  "short_name": "CodificaChile",
+  "name": "CodificaChile - Editor de Código Accesible",
+  "icons": [
+    {
+      "src": "favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ],
+  "start_url": ".",
+  "display": "standalone",
+  "theme_color": "#000000",
+  "background_color": "#000000",
+  "description": "Editor de código accesible para personas no videntes en Chile",
+  "lang": "es-CL",
+  "orientation": "landscape",
+  "categories": ["developer", "accessibility", "education"],
+  "screenshots": [
+    {
+      "src": "screenshot-desktop.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "platform": "wide"
+    }
+  ]
+}
