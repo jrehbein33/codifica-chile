@@ -9,6 +9,13 @@ class VoiceService {
   private pitch: number = 1.0;
   private volume: number = 1.0;
   private musicalMode: boolean = true;
+  
+  // Sistema anti-repetición
+  private recentMessages: string[] = [];
+  private readonly maxRecentMessages = 5;
+  private lastSpeechTime = 0;
+  private readonly minSpeechInterval = 1000; // 1 segundo mínimo entre anuncios
+  private currentlyPlaying = false;
 
   constructor() {
     this.initializeVoice();
@@ -46,15 +53,97 @@ class VoiceService {
     }
   }
 
+  /**
+   * Filtra el texto para evitar repeticiones innecesarias
+   */
+  private filterRepeatedText(text: string): string {
+    // Normalizar el texto
+    const normalizedText = text.toLowerCase().trim();
+    
+    // Si el mensaje es exactamente igual a uno de los recientes, ignorarlo
+    if (this.recentMessages.includes(normalizedText)) {
+      console.log('🔇 Mensaje repetido ignorado:', text);
+      return '';
+    }
+    
+    // Remover palabras repetidas consecutivas
+    const words = text.split(' ');
+    const filteredWords: string[] = [];
+    let lastWord = '';
+    
+    for (const word of words) {
+      const cleanWord = word.toLowerCase().replace(/[^\w]/g, '');
+      if (cleanWord !== lastWord || filteredWords.length === 0) {
+        filteredWords.push(word);
+        lastWord = cleanWord;
+      }
+    }
+    
+    return filteredWords.join(' ');
+  }
+
+  /**
+   * Verifica si es seguro hablar (evita sobreposición)
+   */
+  private canSpeak(): boolean {
+    const now = Date.now();
+    
+    // Verificar intervalo mínimo
+    if (now - this.lastSpeechTime < this.minSpeechInterval) {
+      console.log('🔇 Mensaje ignorado: muy pronto desde el último');
+      return false;
+    }
+    
+    // Verificar si hay síntesis en curso
+    if (this.currentlyPlaying || speechSynthesis.speaking) {
+      console.log('🔇 Mensaje ignorado: síntesis en curso');
+      return false;
+    }
+    
+    return true;
+  }
+
+  /**
+   * Actualiza el cache de mensajes recientes
+   */
+  private updateRecentMessages(text: string): void {
+    const normalizedText = text.toLowerCase().trim();
+    
+    // Agregar al inicio del array
+    this.recentMessages.unshift(normalizedText);
+    
+    // Mantener solo los últimos N mensajes
+    if (this.recentMessages.length > this.maxRecentMessages) {
+      this.recentMessages = this.recentMessages.slice(0, this.maxRecentMessages);
+    }
+  }
+
   public speak(text: string, priority: 'low' | 'normal' | 'high' = 'normal'): void {
     if (!this.enabled || !text.trim()) return;
+
+    // Verificar si se puede hablar (evitar sobreposición)
+    if (priority !== 'high' && !this.canSpeak()) {
+      return;
+    }
+
+    // Filtrar repeticiones
+    const filteredText = this.filterRepeatedText(text);
+    if (!filteredText.trim()) {
+      return; // Texto filtrado como repetición
+    }
 
     // Cancelar si es alta prioridad
     if (priority === 'high') {
       speechSynthesis.cancel();
+      this.currentlyPlaying = false;
     }
 
-    const utterance = new SpeechSynthesisUtterance(this.processTextForCode(text));
+    // Actualizar cache de mensajes
+    this.updateRecentMessages(filteredText);
+    this.lastSpeechTime = Date.now();
+    this.currentlyPlaying = true;
+
+    const utterance = new SpeechSynthesisUtterance(this.processTextForCode(filteredText));
     
     if (this.voice) {
       utterance.voice = this.voice;
@@ -62,7 +151,7 @@ class VoiceService {
     
     // Agregar variación musical al pitch según el contexto
     if (this.musicalMode) {
-      utterance.pitch = this.pitch + this.getMusicalPitchVariation(text);
+      utterance.pitch = this.pitch + this.getMusicalPitchVariation(filteredText);
     } else {
       utterance.pitch = this.pitch;
     }
@@ -71,9 +160,19 @@ class VoiceService {
     utterance.volume = this.volume;
     utterance.lang = 'es-CL';
 
-    // Manejar errores
+    // Manejar eventos
+    utterance.onstart = () => {
+      console.log('🗣️ Iniciando síntesis:', filteredText.substring(0, 50));
+    };
+
+    utterance.onend = () => {
+      console.log('✅ Síntesis completada');
+      this.currentlyPlaying = false;
+    };
+
     utterance.onerror = (event) => {
-      console.error('Error en síntesis de voz:', event.error);
+      console.error('❌ Error en síntesis de voz:', event.error);
+      this.currentlyPlaying = false;
     };
 
     speechSynthesis.speak(utterance);
@@ -265,6 +364,57 @@ class VoiceService {
       .replace(/false/g, 'falso')
       .replace(/null/g, 'nulo')
       .replace(/undefined/g, 'indefinido');
+  }
+
+  /**
+   * Limpia el cache de mensajes recientes
+   */
+  public clearRecentMessages(): void {
+    this.recentMessages = [];
+    console.log('🧹 Cache de mensajes de voz limpiado');
+  }
+
+  /**
+   * Fuerza el stop de cualquier síntesis en curso
+   */
+  public stopSpeaking(): void {
+    speechSynthesis.cancel();
+    this.currentlyPlaying = false;
+    console.log('🛑 Síntesis de voz detenida');
+  }
+
+  /**
+   * Permite override del filtro anti-repetición para mensajes importantes
+   */
+  public speakForced(text: string): void {
+    if (!this.enabled || !text.trim()) return;
+    
+    this.stopSpeaking();
+    
+    const utterance = new SpeechSynthesisUtterance(this.processTextForCode(text));
+    
+    if (this.voice) {
+      utterance.voice = this.voice;
+    }
+    
+    utterance.pitch = this.pitch;
+    utterance.rate = this.rate;
+    utterance.volume = this.volume;
+    utterance.lang = 'es-CL';
+
+    utterance.onend = () => {
+      this.currentlyPlaying = false;
+    };
+
+    utterance.onerror = () => {
+      this.currentlyPlaying = false;
+    };
+
+    this.currentlyPlaying = true;
+    speechSynthesis.speak(utterance);
+    
+    // NO actualizar el cache para mensajes forzados
+    console.log('🔊 Mensaje forzado:', text.substring(0, 50));
   }
 
   public setEnabled(enabled: boolean): void {

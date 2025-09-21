@@ -6,19 +6,26 @@ import AccessibleTerminal from './components/AccessibleTerminal';
 import VoiceService from './services/VoiceService';
 import MusicService from './services/MusicService';
 import { SpeechRecognitionService } from './services/SpeechRecognitionService';
+import { SelfImprovementService } from './services/SelfImprovementService';
+import { AIAssistantService } from './services/AIAssistantService';
 import KeyboardShortcuts from './components/KeyboardShortcuts';
 import StatusBar from './components/StatusBar';
 import MusicControlPanel from './components/MusicControlPanel';
 import { VoiceControlPanel } from './components/VoiceControlPanel';
+import SelfImprovementPanel from './components/SelfImprovementPanel';
+import { AIAssistantPanel } from './components/AIAssistantPanel';
 
 interface AppState {
   currentFile: string | null;
   files: FileItem[];
   isVoiceEnabled: boolean;
+  isVoiceListening: boolean;
   currentLanguage: string;
   showShortcuts: boolean;
   showMusicPanel: boolean;
   showVoicePanel: boolean;
+  showFooter: boolean;
+  showSelfImprovement: boolean;
 }
 
 interface FileItem {
@@ -33,15 +40,20 @@ const App: React.FC = () => {
     currentFile: null,
     files: [],
     isVoiceEnabled: true,
+    isVoiceListening: false,
     currentLanguage: 'python',
     showShortcuts: false,
     showMusicPanel: false,
-    showVoicePanel: false
+    showVoicePanel: false,
+    showFooter: false,
+    showSelfImprovement: false
   });
 
   const voiceService = useRef(new VoiceService());
   const musicService = useRef(new MusicService());
   const speechRecognitionService = useRef(new SpeechRecognitionService());
+  const selfImprovementService = useRef(new SelfImprovementService(musicService.current));
+  const aiAssistantService = useRef(new AIAssistantService(voiceService.current));
   const editorRef = useRef<any>(null);
 
   useEffect(() => {
@@ -114,10 +126,30 @@ const App: React.FC = () => {
         toggleVoicePanel();
       }
 
-      // Ctrl/Cmd + Espacio: Toggle reconocimiento de voz rápido
+      // Ctrl/Cmd + Shift + I: Panel de auto-mejora (IA)
+      if (cmdKey && event.shiftKey && event.key === 'I') {
+        event.preventDefault();
+        setState(prev => ({ ...prev, showSelfImprovement: !prev.showSelfImprovement }));
+      }
+
+      // Ctrl/Cmd + Espacio: Toggle reconocimiento de voz continuo
       if (cmdKey && event.key === ' ') {
         event.preventDefault();
-        speechRecognitionService.current.toggleListening();
+        const isListening = speechRecognitionService.current.toggleListening();
+        announceImportant(isListening ? 'Reconocimiento de voz continuo activado' : 'Reconocimiento de voz desactivado');
+      }
+
+      // Escape: Detener reconocimiento de voz continuo si está activo
+      if (event.key === 'Escape' && state.isVoiceListening) {
+        speechRecognitionService.current.stopContinuousListening();
+        stopAllVoice();
+        announceImportant('Reconocimiento de voz continuo detenido');
+      }
+
+      // Ctrl/Cmd + Shift + Q: Limpiar cache de voz
+      if (cmdKey && event.shiftKey && event.key === 'Q') {
+        event.preventDefault();
+        clearVoiceCache();
       }
     };
 
@@ -143,7 +175,7 @@ const App: React.FC = () => {
     // Configurar callbacks del servicio
     speechService.onResult((text: string, confidence: number) => {
       console.log(`🎯 Texto reconocido: "${text}" (confianza: ${confidence})`);
-      announceMessage(`Reconocido: ${text}`);
+      announceQuiet(`Reconocido: ${text}`);
     });
 
     speechService.onCommand((command: string, params: any) => {
@@ -153,10 +185,17 @@ const App: React.FC = () => {
 
     speechService.onStateChange((listening: boolean) => {
       console.log(`🔄 Estado de reconocimiento: ${listening ? 'Escuchando' : 'Inactivo'}`);
-      // El estado se actualiza automáticamente a través del panel
+      setState(prev => ({ ...prev, isVoiceListening: listening }));
     });
 
     console.log('✅ Servicio de reconocimiento configurado correctamente');
+    
+    // Activar reconocimiento de voz continuo automáticamente después de un breve delay
+    setTimeout(() => {
+      console.log('🎤 Activando reconocimiento de voz continuo global...');
+      speechService.startContinuousListening();
+      announceImportant('Reconocimiento de voz continuo activado. El micrófono se mantendrá encendido para comandos de voz.');
+    }, 2000);
   }, []);
 
   // Efecto para crear archivo por defecto al inicio
@@ -266,6 +305,7 @@ const App: React.FC = () => {
         // Guardar archivo existente
         await electron.ipcRenderer.invoke('write-file', currentFileData.path, currentFileData.content);
         announceMessage(`Archivo guardado: ${currentFileData.name}`);
+        aiAssistantService.current.onUserAction('save');
       } else {
         // Fallback para modo web - usar download
         const blob = new Blob([currentFileData.content], { type: 'text/plain' });
@@ -276,6 +316,7 @@ const App: React.FC = () => {
         a.click();
         URL.revokeObjectURL(url);
         announceMessage(`Archivo descargado: ${currentFileData.name}`);
+        aiAssistantService.current.onUserAction('save');
       }
     } catch (error) {
       announceMessage('Error al guardar archivo');
@@ -332,14 +373,41 @@ const App: React.FC = () => {
     }
   };
 
-  const announceMessage = (message: string) => {
+  const announceMessage = (message: string, priority: 'low' | 'normal' | 'high' = 'normal', force: boolean = false) => {
+    // Filtrar mensajes vacíos o muy cortos
+    if (!message || message.trim().length < 2) {
+      return;
+    }
+
     // Anunciar a lectores de pantalla
     (window as any).announceToScreenReader?.(message);
     
     // También usar síntesis de voz si está habilitada
     if (state.isVoiceEnabled) {
-      voiceService.current.speak(message);
+      if (force) {
+        voiceService.current.speakForced(message);
+      } else {
+        voiceService.current.speak(message, priority);
+      }
     }
+  };
+
+  // Funciones de anuncio especializadas
+  const announceImportant = (message: string) => {
+    announceMessage(message, 'high', true);
+  };
+
+  const announceQuiet = (message: string) => {
+    announceMessage(message, 'low');
+  };
+
+  const stopAllVoice = () => {
+    voiceService.current.stopSpeaking();
+  };
+
+  const clearVoiceCache = () => {
+    voiceService.current.clearRecentMessages();
+    announceMessage('Cache de voz limpiado', 'normal', true);
   };
 
   // Funciones de reconocimiento de voz
@@ -395,6 +463,30 @@ const App: React.FC = () => {
         musicService.current.setEnabled(false);
         announceMessage('Modo musical desactivado');
         break;
+      
+      // Comandos del Asistente de IA
+      case 'ask-assistant':
+      case 'ask-motivation':
+      case 'ask-joke':
+      case 'ask-tip':
+      case 'analyze-code':
+      case 'start-conversation':
+        console.log(`🤖 Procesando comando del asistente: ${command}`);
+        try {
+          const response = aiAssistantService.current.handleVoiceCommand(command, params);
+          console.log(`🎯 Respuesta del asistente: ${response}`);
+          announceMessage(`Asistente: ${response}`);
+          
+          // También hacer que el asistente hable la respuesta
+          if (voiceService.current) {
+            voiceService.current.speakMusically(response, 'ascendente');
+          }
+        } catch (error) {
+          console.error('❌ Error en comando del asistente:', error);
+          announceMessage('Error al procesar comando del asistente');
+        }
+        break;
+      
       default:
         console.log('Comando no reconocido:', command);
     }
@@ -433,6 +525,11 @@ const App: React.FC = () => {
             : file
         )
       }));
+
+      // El asistente analiza el código en tiempo real
+      if (content.trim().length > 10) {
+        aiAssistantService.current.analyzeCode(content);
+      }
     }
   };
 
@@ -446,9 +543,6 @@ const App: React.FC = () => {
           <div className="app-title">
             <span className="app-logo">🎵💻</span>
             <span>CodificaChile</span>
-            <span className="accessibility-indicator" aria-live="polite">
-              {state.isVoiceEnabled ? '🔊' : '🔇'}
-            </span>
           </div>
           
           <div className="file-info">
@@ -466,10 +560,27 @@ const App: React.FC = () => {
         </div>
 
         <div className="header-controls">
+          {/* Indicador de estado de voz global */}
+          <div className={`voice-indicator ${state.isVoiceListening ? 'listening' : 'idle'}`}>
+            <span className="voice-icon">{state.isVoiceListening ? '🔴' : '⚪'}</span>
+            <span className="voice-status">
+              {state.isVoiceListening ? 'Escuchando' : 'Voz inactiva'}
+            </span>
+          </div>
+          
+          <button
+            className={`control-button voice-toggle ${state.isVoiceListening ? 'listening' : ''}`}
+            onClick={() => speechRecognitionService.current.toggleListening()}
+            aria-label={`${state.isVoiceListening ? 'Desactivar' : 'Activar'} reconocimiento de voz`}
+            title={`${state.isVoiceListening ? 'Desactivar' : 'Activar'} Reconocimiento de Voz (Ctrl+Espacio)`}
+          >
+            {state.isVoiceListening ? '🔴' : '🎤'}
+          </button>
+          
           <button
             className={`control-button ${state.isVoiceEnabled ? 'active' : ''}`}
             onClick={toggleVoice}
-            aria-pressed={state.isVoiceEnabled}
+            aria-pressed={state.isVoiceEnabled ? 'true' : 'false'}
             aria-label={`${state.isVoiceEnabled ? 'Desactivar' : 'Activar'} síntesis de voz`}
             title="Síntesis de Voz"
           >
@@ -495,6 +606,24 @@ const App: React.FC = () => {
           </button>
           
           <button
+            className={`control-button ${state.showSelfImprovement ? 'active' : ''}`}
+            onClick={() => setState(prev => ({ ...prev, showSelfImprovement: !prev.showSelfImprovement }))}
+            aria-label={state.showSelfImprovement ? "Ocultar auto-mejora" : "Mostrar auto-mejora"}
+            title="Auto-mejora de la App (Ctrl+Shift+I)"
+          >
+            🤖⚡
+          </button>
+          
+          <button
+            className="control-button"
+            onClick={() => setState(prev => ({ ...prev, showFooter: !prev.showFooter }))}
+            aria-label={state.showFooter ? "Ocultar información" : "Mostrar información"}
+            title="Información de la App"
+          >
+            ℹ️
+          </button>
+          
+          <button
             className="control-button"
             onClick={() => setState(prev => ({ ...prev, showShortcuts: true }))}
             aria-label="Mostrar atajos de teclado"
@@ -505,42 +634,95 @@ const App: React.FC = () => {
         </div>
       </header>
 
-      <div className="editor-container">
-        <aside className="sidebar" role="complementary" aria-label="Explorador de archivos">
-          <FileExplorer
-            files={state.files}
-            currentFile={state.currentFile}
-            onFileSelect={handleFileSelect}
-            onNewFile={handleNewFile}
-          />
-        </aside>
+      <div className="app-main-content">
+        <div className="editor-container">
+          <aside className="sidebar" role="complementary" aria-label="Explorador de archivos">
+            <FileExplorer
+              files={state.files}
+              currentFile={state.currentFile}
+              onFileSelect={handleFileSelect}
+              onNewFile={handleNewFile}
+            />
+          </aside>
 
-        <main className="main-editor" role="main">
-          <div className="editor-content" id="main-editor">
-            <AccessibleEditor
-              ref={editorRef}
-              content={currentFileData?.content || ''}
-              language={state.currentLanguage}
-              onContentChange={handleContentChange}
+          <main className="main-editor" role="main">
+            <div className="editor-content" id="main-editor">
+              <AccessibleEditor
+                ref={editorRef}
+                content={currentFileData?.content || ''}
+                language={state.currentLanguage}
+                onContentChange={handleContentChange}
+                voiceService={voiceService.current}
+                isVoiceEnabled={state.isVoiceEnabled}
+                announceMessage={announceMessage}
+                onToggleVoiceRecognition={() => speechRecognitionService.current.toggleListening()}
+              />
+            </div>
+
+            <AccessibleTerminal
               voiceService={voiceService.current}
               isVoiceEnabled={state.isVoiceEnabled}
               announceMessage={announceMessage}
             />
-          </div>
+          </main>
+        </div>
 
-          <AccessibleTerminal
-            voiceService={voiceService.current}
-            isVoiceEnabled={state.isVoiceEnabled}
-            announceMessage={announceMessage}
-          />
-        </main>
+        <StatusBar
+          currentFile={state.currentFile}
+          language={state.currentLanguage}
+          voiceEnabled={state.isVoiceEnabled}
+        />
       </div>
 
-      <StatusBar
-        currentFile={state.currentFile}
-        language={state.currentLanguage}
-        voiceEnabled={state.isVoiceEnabled}
-      />
+      {state.showFooter && (
+        <footer className="app-footer-modal" role="contentinfo" aria-label="Información de la aplicación">
+          <div className="footer-modal-content">
+            <div className="footer-modal-header">
+              <h2>App Amistosa - Información</h2>
+              <button 
+                className="close-button"
+                onClick={() => setState(prev => ({ ...prev, showFooter: false }))}
+                aria-label="Cerrar información"
+              >
+                ✕
+              </button>
+            </div>
+            
+            <div className="footer-content">
+              <div className="footer-section about">
+                <h3>App Amistosa</h3>
+                <p className="footer-text">
+                  Aplicación de programación accesible para personas no videntes con tecnología de voz y música.
+                </p>
+                <div className="footer-features">
+                  <span className="feature-tag">Voz</span>
+                  <span className="feature-tag">Música</span>
+                  <span className="feature-tag">Accesible</span>
+                  <span className="feature-tag">Open Source</span>
+                </div>
+              </div>
+
+              <div className="footer-section features">
+                <h3>Características</h3>
+                <div className="footer-links">
+                  <span className="footer-link" tabIndex={0}>Compatible con lectores de pantalla</span>
+                  <span className="footer-link" tabIndex={0}>Comandos de voz en español</span>
+                  <span className="footer-link" tabIndex={0}>Editor de código accesible</span>
+                  <span className="footer-link" tabIndex={0}>Terminal integrado</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="footer-bottom">
+              <p>
+                Hecho con <span className="heart" aria-label="amor">❤️</span> para la inclusión digital
+                <span aria-hidden="true">•</span>
+                2024 Chile
+              </p>
+            </div>
+          </div>
+        </footer>
+      )}
 
       {state.showShortcuts && (
         <KeyboardShortcuts
@@ -564,6 +746,19 @@ const App: React.FC = () => {
           onCommand={handleVoiceCommand}
         />
       )}
+
+      {state.showSelfImprovement && (
+        <SelfImprovementPanel
+          improvementService={selfImprovementService.current}
+          announceMessage={announceMessage}
+        />
+      )}
+
+      <AIAssistantPanel
+        aiAssistant={aiAssistantService.current}
+        isVoiceEnabled={state.isVoiceEnabled}
+        onVoiceCommand={(command) => handleVoiceCommand(command, {})}
+      />
     </div>
   );
 };

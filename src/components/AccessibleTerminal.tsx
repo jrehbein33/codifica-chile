@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import VoiceService from '../services/VoiceService';
+import { SafeMathEvaluator } from '../utils/SafeMathEvaluator';
 
 interface AccessibleTerminalProps {
   voiceService: VoiceService;
@@ -20,7 +21,7 @@ const AccessibleTerminal: React.FC<AccessibleTerminalProps> = ({
   ]);
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
-  const [isVisible, setIsVisible] = useState(false);
+  const [isVisible, setIsVisible] = useState(true);
   
   const inputRef = useRef<HTMLInputElement>(null);
   const outputRef = useRef<HTMLDivElement>(null);
@@ -121,18 +122,11 @@ const AccessibleTerminal: React.FC<AccessibleTerminalProps> = ({
   };
 
   const evaluateExpression = (expr: string): number => {
-    // Evaluación segura de expresiones matemáticas básicas
-    const cleanExpr = expr.replace(/[^0-9+\-*/().\s]/g, '');
-    if (!cleanExpr) throw new Error('Expresión vacía');
-    
-    // Usar Function constructor de forma segura para evaluación matemática
-    const result = Function(`"use strict"; return (${cleanExpr})`)();
-    
-    if (typeof result !== 'number' || !isFinite(result)) {
-      throw new Error('Resultado inválido');
+    try {
+      return SafeMathEvaluator.safeEvaluate(expr);
+    } catch (error) {
+      throw new Error(`Error en cálculo: ${error instanceof Error ? error.message : 'Error desconocido'}`);
     }
-    
-    return result;
   };
 
   const handleSubmit = (e: React.FormEvent) => {

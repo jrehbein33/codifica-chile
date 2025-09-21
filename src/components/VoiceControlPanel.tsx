@@ -90,6 +90,34 @@ export const VoiceControlPanel: React.FC<VoiceControlPanelProps> = ({
     }
   };
 
+  const checkMicrophonePermissions = async () => {
+    try {
+      console.log('🎙️ Verificando permisos del micrófono...');
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      console.log('✅ Permisos del micrófono concedidos');
+      
+      // Cerrar el stream inmediatamente
+      stream.getTracks().forEach(track => track.stop());
+      
+      alert('✅ Permisos del micrófono: CONCEDIDOS\nEl reconocimiento de voz debería funcionar.');
+    } catch (error) {
+      console.error('❌ Error con permisos del micrófono:', error);
+      let errorMessage = '❌ No se pueden obtener permisos del micrófono.\n\n';
+      
+      if (error instanceof Error) {
+        if (error.name === 'NotAllowedError') {
+          errorMessage += 'Causa: Permisos denegados por el usuario.\nSolución: Permite el acceso al micrófono en la configuración del navegador.';
+        } else if (error.name === 'NotFoundError') {
+          errorMessage += 'Causa: No se encontró micrófono.\nSolución: Conecta un micrófono y recarga la página.';
+        } else {
+          errorMessage += `Causa: ${error.message}`;
+        }
+      }
+      
+      alert(errorMessage);
+    }
+  };
+
   const getAvailableCommands = (): VoiceCommand[] => {
     return speechService.getAvailableCommands();
   };
@@ -254,6 +282,86 @@ export const VoiceControlPanel: React.FC<VoiceControlPanelProps> = ({
         </button>
 
         <button
+          onClick={checkMicrophonePermissions}
+          style={{
+            padding: '15px',
+            backgroundColor: '#ff6b35',
+            border: 'none',
+            borderRadius: '5px',
+            color: '#ffffff',
+            fontSize: '16px',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px'
+          }}
+          aria-label="Verificar permisos del micrófono"
+        >
+          🎙️ Verificar Micrófono
+        </button>
+      </div>
+
+      {/* Botones de prueba */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginBottom: '20px' }}>
+        <button
+          onClick={() => {
+            console.log('🧪 Probando comando: "motivación"');
+            speechService.testCommand('motivación');
+          }}
+          style={{
+            padding: '10px',
+            backgroundColor: '#17a2b8',
+            border: 'none',
+            borderRadius: '5px',
+            color: '#ffffff',
+            fontSize: '14px',
+            cursor: 'pointer'
+          }}
+          aria-label="Probar comando de motivación"
+        >
+          🧪 Test: Motivación
+        </button>
+        
+        <button
+          onClick={() => {
+            console.log('🧪 Probando comando: "asistente"');
+            speechService.testCommand('asistente');
+          }}
+          style={{
+            padding: '10px',
+            backgroundColor: '#17a2b8',
+            border: 'none',
+            borderRadius: '5px',
+            color: '#ffffff',
+            fontSize: '14px',
+            cursor: 'pointer'
+          }}
+          aria-label="Probar comando asistente"
+        >
+          🧪 Test: Asistente
+        </button>
+
+        <button
+          onClick={() => speechService.listCommands()}
+          style={{
+            padding: '10px',
+            backgroundColor: '#6f42c1',
+            border: 'none',
+            borderRadius: '5px',
+            color: '#ffffff',
+            fontSize: '14px',
+            cursor: 'pointer'
+          }}
+          aria-label="Listar comandos en consola"
+        >
+          📋 Ver Comandos
+        </button>
+      </div>
+
+      {/* Botón para mostrar comandos */}
+      <div style={{ marginBottom: '20px' }}>
+        <button
           onClick={() => setShowCommands(!showCommands)}
           style={{
             padding: '15px',
@@ -266,7 +374,8 @@ export const VoiceControlPanel: React.FC<VoiceControlPanelProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '8px'
+            gap: '8px',
+            width: '100%'
           }}
           aria-label="Mostrar comandos disponibles"
         >

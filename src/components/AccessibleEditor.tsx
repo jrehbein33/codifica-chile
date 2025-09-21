@@ -1,4 +1,4 @@
-import React, { forwardRef, useImperativeHandle, useState, useEffect, useRef } from 'react';
+import React, { forwardRef, useImperativeHandle, useState, useEffect, useRef, useCallback } from 'react';
 import VoiceService from '../services/VoiceService';
 
 interface AccessibleEditorProps {
@@ -8,6 +8,7 @@ interface AccessibleEditorProps {
   voiceService: VoiceService;
   isVoiceEnabled: boolean;
   announceMessage: (message: string) => void;
+  onToggleVoiceRecognition?: () => boolean;
 }
 
 interface AccessibleEditorRef {
@@ -20,7 +21,7 @@ interface AccessibleEditorRef {
 }
 
 const AccessibleEditor = forwardRef<AccessibleEditorRef, AccessibleEditorProps>(
-  ({ content, language, onContentChange, voiceService, isVoiceEnabled, announceMessage }, ref) => {
+  ({ content, language, onContentChange, voiceService, isVoiceEnabled, announceMessage, onToggleVoiceRecognition }, ref) => {
     const [currentLine, setCurrentLine] = useState(1);
     const [currentColumn, setCurrentColumn] = useState(1);
     const [errors, setErrors] = useState<Array<{line: number, message: string}>>([]);
@@ -117,7 +118,7 @@ const AccessibleEditor = forwardRef<AccessibleEditorRef, AccessibleEditorProps>(
       setFunctions(foundFunctions);
     };
 
-    const validateCode = () => {
+    const validateCode = useCallback(() => {
       // Validación básica de sintaxis
       const lines = content.split('\n');
       const foundErrors: Array<{line: number, message: string}> = [];
@@ -150,7 +151,7 @@ const AccessibleEditor = forwardRef<AccessibleEditorRef, AccessibleEditorProps>(
       });
 
       setErrors(foundErrors);
-    };
+    }, []);
 
     const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       const newContent = e.target.value;
@@ -176,6 +177,22 @@ const AccessibleEditor = forwardRef<AccessibleEditorRef, AccessibleEditorProps>(
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
       const cmdKey = isMac ? e.metaKey : e.ctrlKey;
+
+      // Ctrl/Cmd + Espacio: Activar reconocimiento de voz
+      if (cmdKey && e.key === ' ' && isVoiceEnabled) {
+        e.preventDefault();
+        if (onToggleVoiceRecognition) {
+          const wasStarted = onToggleVoiceRecognition();
+          if (wasStarted) {
+            announceMessage('Micrófono activado. Habla ahora.');
+          } else {
+            announceMessage('Micrófono desactivado.');
+          }
+        } else {
+          announceMessage('Servicio de reconocimiento de voz no disponible. Verifica los permisos del micrófono.');
+        }
+        return;
+      }
 
       // Ctrl/Cmd + / : Comentar/descomentar línea
       if (cmdKey && e.key === '/') {

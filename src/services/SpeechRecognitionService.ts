@@ -63,6 +63,12 @@ export class SpeechRecognitionService {
   private onCommandCallback?: (command: string, params: any) => void;
   private onStateChangeCallback?: (isListening: boolean) => void;
   private voiceCommands: VoiceCommand[] = [];
+  
+  // Control de micrófono continuo
+  private shouldKeepListening = false;
+  private restartTimeout: NodeJS.Timeout | null = null;
+  private consecutiveErrors = 0;
+  private readonly maxConsecutiveErrors = 3;
 
   constructor() {
     this.initializeRecognition();
@@ -104,6 +110,7 @@ export class SpeechRecognitionService {
     // Event listeners
     this.recognition.onstart = () => {
       this.isListening = true;
+      this.consecutiveErrors = 0; // Resetear contador de errores en inicio exitoso
       this.onStateChangeCallback?.(true);
       console.log('🟢 Reconocimiento de voz iniciado');
     };
@@ -112,18 +119,31 @@ export class SpeechRecognitionService {
       this.isListening = false;
       this.onStateChangeCallback?.(false);
       console.log('🔴 Reconocimiento de voz terminado');
+      
+      // Reiniciar automáticamente si debe mantener escuchando
+      if (this.shouldKeepListening && this.consecutiveErrors < this.maxConsecutiveErrors) {
+        console.log('🔄 Reiniciando reconocimiento automáticamente...');
+        this.restartTimeout = setTimeout(() => {
+          this.startListening();
+        }, 1000); // Esperar 1 segundo antes de reiniciar
+      }
     };
 
     this.recognition.onerror = (event: any) => {
       console.error('❌ Error en reconocimiento de voz:', event.error);
       
+      // Incrementar contador de errores consecutivos
+      this.consecutiveErrors++;
+      
       // Información detallada del error
       switch(event.error) {
         case 'not-allowed':
           console.error('🚫 Permisos de micrófono denegados. Por favor, permite el acceso al micrófono.');
+          this.shouldKeepListening = false; // No reintentar si no hay permisos
           break;
         case 'no-speech':
-          console.warn('🔇 No se detectó habla. Intenta hablar más cerca del micrófono.');
+          console.warn('🔇 No se detectó habla. Continuando escucha...');
+          // No reintentar inmediatamente para evitar bucle
           break;
         case 'audio-capture':
           console.error('🎙️ No se pudo capturar audio. Verifica que el micrófono esté conectado.');
@@ -137,9 +157,33 @@ export class SpeechRecognitionService {
       
       this.isListening = false;
       this.onStateChangeCallback?.(false);
+      
+      // Reiniciar si es un error recuperable y no hemos superado el máximo
+      if (this.shouldKeepListening && 
+          this.consecutiveErrors < this.maxConsecutiveErrors &&
+          event.error !== 'not-allowed' &&
+          event.error !== 'no-speech') {
+        
+        console.log(`🔄 Reintentando en 2 segundos... (error ${this.consecutiveErrors}/${this.maxConsecutiveErrors})`);
+        this.restartTimeout = setTimeout(() => {
+          this.startListening();
+        }, 2000);
+      } else if (this.consecutiveErrors >= this.maxConsecutiveErrors) {
+        console.error('❌ Demasiados errores consecutivos. Deteniendo reconocimiento automático.');
+        this.shouldKeepListening = false;
+      }
     };
 
     this.recognition.onresult = (event: SpeechRecognitionEvent) => {
+      console.log('🎯 Resultado de reconocimiento recibido');
+      console.log('📊 Número de resultados:', event.results.length);
+      
+      // Log de todos los resultados
+      for (let i = 0; i < event.results.length; i++) {
+        const result = event.results[i];
+        console.log(`📝 Resultado ${i}: "${result[0].transcript}" (confianza: ${result[0].confidence.toFixed(2)})`);
+      }
+      
       this.handleSpeechResult(event);
     };
     
@@ -261,6 +305,38 @@ export class SpeechRecognitionService {
         pattern: /(?:desactivar|disable)\s+(?:música|music)/i,
         action: 'disable-music',
         description: 'Desactivar modo musical'
+      },
+
+            // Comandos del Asistente IA - Simplificados y más permisivos
+      {
+        pattern: /(?:asistente|assistente)/i,
+        action: 'ask-assistant',
+        description: 'Hablar con el asistente'
+      },
+      {
+        pattern: /(?:motivación|motivacion|motiva)/i,
+        action: 'ask-motivation',
+        description: 'Pedir motivación al asistente'
+      },
+      {
+        pattern: /(?:chiste|joke|gracioso)/i,
+        action: 'ask-joke',
+        description: 'Pedir chiste al asistente'
+      },
+      {
+        pattern: /(?:consejo|tip|ayuda)/i,
+        action: 'ask-tip',
+        description: 'Pedir consejo al asistente'
+      },
+      {
+        pattern: /(?:analiza|analizar|revisar|código|codigo)/i,
+        action: 'analyze-code',
+        description: 'Pedir análisis de código al asistente'
+      },
+      {
+        pattern: /(?:habla|hablame|conversacion|conversar)/i,
+        action: 'start-conversation',
+        description: 'Iniciar conversación con el asistente'
       }
     ];
   }
@@ -273,13 +349,18 @@ export class SpeechRecognitionService {
       const transcript = lastResult[0].transcript.trim();
       const confidence = lastResult[0].confidence;
       
-      console.log(`Texto reconocido: "${transcript}" (confianza: ${confidence})`);
+      console.log(`🎯 Texto reconocido: "${transcript}" (confianza: ${confidence.toFixed(2)})`);
+      
+      // Log adicional para debugging
+      console.log('🔍 Buscando comandos de voz...');
       
       // Intentar ejecutar comando de voz
       const command = this.parseVoiceCommand(transcript);
       if (command) {
+        console.log(`✅ Comando encontrado: ${command.action}`, command.params);
         this.onCommandCallback?.(command.action, command.params);
       } else {
+        console.log('❌ No se encontró comando específico, tratando como texto normal');
         // Si no es un comando, tratar como texto/código normal
         this.onResultCallback?.(transcript, confidence);
       }
@@ -287,9 +368,18 @@ export class SpeechRecognitionService {
   }
 
   private parseVoiceCommand(transcript: string): { action: string; params: any } | null {
-    for (const command of this.voiceCommands) {
+    console.log(`🔍 Analizando transcript: "${transcript}"`);
+    console.log(`📋 Número de comandos disponibles: ${this.voiceCommands.length}`);
+    
+    for (let i = 0; i < this.voiceCommands.length; i++) {
+      const command = this.voiceCommands[i];
+      console.log(`🔎 Probando comando ${i + 1}: ${command.description} con patrón: ${command.pattern}`);
+      
       const match = transcript.match(command.pattern);
       if (match) {
+        console.log(`🎯 ¡MATCH encontrado! Comando: ${command.action}`);
+        console.log(`📝 Match completo:`, match);
+        
         const params: any = {};
         
         // Extraer parámetros según el comando
@@ -327,12 +417,20 @@ export class SpeechRecognitionService {
           case 'change-scale':
             params.scale = match[1].toLowerCase();
             break;
+          case 'ask-assistant':
+            params.question = match[1];
+            break;
         }
         
         params.template = command.codeTemplate;
+        console.log(`📦 Parámetros extraídos:`, params);
         return { action: command.action, params };
+      } else {
+        console.log(`❌ No match para: ${command.description}`);
       }
     }
+    
+    console.log(`🚫 No se encontró ningún comando para: "${transcript}"`);
     return null;
   }
 
@@ -396,9 +494,16 @@ export class SpeechRecognitionService {
       return false;
     }
 
+    // Limpiar timeout anterior si existe
+    if (this.restartTimeout) {
+      clearTimeout(this.restartTimeout);
+      this.restartTimeout = null;
+    }
+
     try {
       console.log('▶️ Iniciando reconocimiento...');
       this.recognition.start();
+      this.shouldKeepListening = true; // Activar escucha continua
       console.log('✅ Comando de inicio enviado correctamente');
       return true;
     } catch (error) {
@@ -427,15 +532,39 @@ export class SpeechRecognitionService {
       return;
     }
 
+    console.log('🛑 Deteniendo reconocimiento de voz...');
+    this.shouldKeepListening = false; // Desactivar escucha continua
+    
+    // Limpiar timeout si existe
+    if (this.restartTimeout) {
+      clearTimeout(this.restartTimeout);
+      this.restartTimeout = null;
+    }
+
     this.recognition.stop();
   }
 
+  // Nuevo método para escucha continua
+  public startContinuousListening(): boolean {
+    console.log('🔄 Iniciando modo de escucha continua...');
+    this.shouldKeepListening = true;
+    this.consecutiveErrors = 0;
+    return this.startListening();
+  }
+
+  // Método para detener escucha continua completamente
+  public stopContinuousListening(): void {
+    console.log('🛑 Deteniendo modo de escucha continua...');
+    this.shouldKeepListening = false;
+    this.stopListening();
+  }
+
   public toggleListening(): boolean {
-    if (this.isListening) {
-      this.stopListening();
+    if (this.isListening || this.shouldKeepListening) {
+      this.stopContinuousListening();
       return false;
     } else {
-      return this.startListening();
+      return this.startContinuousListening();
     }
   }
 
@@ -445,6 +574,10 @@ export class SpeechRecognitionService {
 
   public isCurrentlyListening(): boolean {
     return this.isListening;
+  }
+
+  public isContinuousMode(): boolean {
+    return this.shouldKeepListening;
   }
 
   public setLanguage(language: string) {
@@ -476,5 +609,28 @@ export class SpeechRecognitionService {
 
   public addCustomCommand(command: VoiceCommand) {
     this.voiceCommands.push(command);
+  }
+
+  // Método para testing manual
+  public testCommand(transcript: string) {
+    console.log('🧪 MODO TEST - Simulando comando de voz');
+    console.log(`📝 Input: "${transcript}"`);
+    const command = this.parseVoiceCommand(transcript);
+    if (command) {
+      console.log('✅ Test exitoso:', command);
+      this.onCommandCallback?.(command.action, command.params);
+      return command;
+    } else {
+      console.log('❌ Test fallido: no se encontró comando');
+      return null;
+    }
+  }
+
+  // Método para listar todos los comandos disponibles
+  public listCommands() {
+    console.log('📋 Lista de comandos de voz disponibles:');
+    this.voiceCommands.forEach((cmd, index) => {
+      console.log(`${index + 1}. ${cmd.description} - Patrón: ${cmd.pattern}`);
+    });
   }
 }
